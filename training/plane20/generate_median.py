@@ -106,7 +106,13 @@ def light_fields(shape, count, config, seed):
     _, _, _, spatial, brightness, angular, focus, _ = np.random.default_rng(seed).integers(2**32, size=8)
     field = smooth_gain_field(shape, config.get('gain_length', 27.93), spatial)
     coefficients = sample_angular_coefficients(count, angular)
-    mixture = 1/(1+np.exp(-1.5*smooth_gain_field(shape, 40, focus)))
+    modes = config.get('angular_modes', 4)
+    if modes == 1:
+        # Retain the first paired draw and restore its nominal variance.
+        coefficients = coefficients[:, :1] * np.linalg.norm([1., .75, .5, .35])
+    mixture = None
+    if config.get('spatial_blur', True):
+        mixture = 1/(1+np.exp(-1.5*smooth_gain_field(shape, 40, focus)))
     return field, brightness, coefficients, mixture
 
 
@@ -120,6 +126,8 @@ def render_somas(allowed, centers, geom, config, settings, seed, amplitudes, coe
     settings = settings | dict(ring_fraction=1., ring_center_fill=config.get('core_fill', 0.),
                                blur_px=config.get('blur_px', .6))
     renderer = partial(shell_patch, width=config['width'], peak_radius=config['peak'])
+    if 'core_power' in config:
+        renderer = partial(renderer, core_power=config['core_power'])
     metadata = {}
     if growth is None and config.get('grow_somas'):
         owners = grow_somas(allowed, centers, geom)
@@ -231,7 +239,10 @@ def render_pair(job, profile, config, settings, centers, geom, tissue, allowed, 
     field, brightness, coefficients, mixture = light_fields(tissue.shape, len(centers), config, seed)
     amplitudes = light_strength(field, centers, config, brightness)
     scene = render_somas(allowed, centers, geom, config, settings, seed, amplitudes, coefficients, growth=growth)
-    cells = (effective_blur(scene['signal'], .2, .8, mixture)*profile['normalizer']
+    signal = scene['signal']
+    if mixture is not None:
+        signal = effective_blur(signal, .2, .8, mixture)
+    cells = (signal*profile['normalizer']
              *edge_gain*config['amplitude']).astype(np.float32)
     envelope = profile['median_envelope']
     background = np.maximum(envelope-gaussian_filter(cells, 12), config['density_floor'])

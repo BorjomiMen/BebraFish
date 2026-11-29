@@ -152,7 +152,10 @@ class LightPreview:
                              {key: value[keep] for key, value in self.geometry.items()},
                              config | {'grow_somas': False}, self.settings, self.seed,
                              amplitudes[keep], angles[keep], growth=growth)
-        light = (effective_blur(scene['signal'], .2, .8, mixture[zone])*self.normalizer
+        signal = scene['signal']
+        if mixture is not None:
+            signal = effective_blur(signal, .2, .8, mixture[zone])
+        light = (signal*self.normalizer
                  *self.edge_gain[zone]*config['amplitude'])
         dy, dx = [y,x]-start
         return light[dy:dy+h, dx:dx+w]

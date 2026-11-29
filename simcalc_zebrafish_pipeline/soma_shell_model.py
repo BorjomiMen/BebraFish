@@ -50,7 +50,7 @@ def shell_patch_radius(major, peak_radius, width, blur, *, scale_max=None):
     return np.ceil(major/2*extent + 3*blur).astype(int) + 2
 
 
-def shell_patch(center_yx,major,minor,angle_deg,ring,fill,blur,*,peak_radius=1.,width=.1,angular_coefficients=None, radial_scale=None):
+def shell_patch(center_yx,major,minor,angle_deg,ring,fill,blur,*,peak_radius=1.,width=.1,angular_coefficients=None, radial_scale=None, core_power=8):
     """Gaussian shell in elliptical radius rho; rho=1 is annotation mid-shell.
 
     width is pre-blur Gaussian sigma in normalized radius, not physical wall
@@ -68,7 +68,11 @@ def shell_patch(center_yx,major,minor,angle_deg,ring,fill,blur,*,peak_radius=1.,
         angles = np.arange(len(radial_scale))*2*np.pi/len(radial_scale)
         rho = rho / np.interp(phi, angles, radial_scale, period=2*np.pi)
     shell=np.exp(-.5*((rho-peak_radius)/width)**2)
-    core=np.exp(-(rho/max(.7*peak_radius,1e-5))**8)
+    core_scale = max(.7*peak_radius, 1e-5)
+    if core_power != 8:
+        # Keep the radius at half maximum fixed across powers.
+        core_scale *= np.log(2)**(1/8 - 1/core_power)
+    core = np.exp(-(rho/core_scale)**core_power)
     kernel=(1-fill)*shell+fill*core
     if angular_coefficients is not None:
         coefficients=np.asarray(angular_coefficients,float)
