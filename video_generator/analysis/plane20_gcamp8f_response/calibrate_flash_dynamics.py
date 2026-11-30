@@ -15,7 +15,7 @@ from scipy.sparse import csr_matrix
 import tifffile
 
 from plot_render_components import display_values, prepare_render, render_layers
-from optical_layers import add_optical_noise, halo_light
+from optical_layers import add_optical_noise
 from render_recorded_bank import HERE, PROFILE
 
 BLOCK = 50
@@ -172,7 +172,7 @@ def prepare_flash_replay(source, activity_dir):
         diffuse *= support
         diffuse *= config['diffuse_gain']
         activity = (modulation[index] @ state['maps']).reshape(tissue.shape)
-        halo = halo_light(activity)
+        halo = state['spread_light'](activity)
         return render_flash_frame(state, index, activity+halo, halo, diffuse, baselines,
                                   config.get('grain_correction'))
 
@@ -350,7 +350,7 @@ def main():
 
     def dynamic(values):
         activity = (values @ state['maps']).reshape(tissue.shape)
-        halo = halo_light(activity)
+        halo = state['spread_light'](activity)
         return activity + halo, halo
 
     masks = mask_matrix(scene)

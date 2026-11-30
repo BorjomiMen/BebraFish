@@ -22,7 +22,6 @@ sys.path.insert(0, str(ROOT))
 from calibrate_flash_dynamics import (BLOCK, TILE, calibrated_baselines, flash_metrics,
                                      grain_metrics, mask_matrix, median_center, raw_signal,
                                      render_flash_frame, tile_mean)
-from optical_layers import halo_light
 from plot_render_components import prepare_render, render_layers
 from reference_photometry import QUANTILES
 from render_recorded_bank import PROFILE
@@ -92,7 +91,7 @@ def measure(recalibrated=False, previous=None, current=None):
             broad = map_coordinates(diffuse_tiles[index], coords, order=1, mode='nearest')
             broad *= support * config['diffuse_gain']
             signal = (modulation[index] @ state['maps']).reshape(tissue.shape)
-            halo = halo_light(signal)
+            halo = state['spread_light'](signal)
             return render_flash_frame(state, index, signal + halo, halo, broad, baselines,
                                       config.get('grain_correction'))[0]
 

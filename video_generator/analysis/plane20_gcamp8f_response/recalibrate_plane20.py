@@ -14,7 +14,7 @@ import tifffile
 from calibrate_flash_dynamics import (BLOCK, TILE, calibrated_baselines, finish_gif, flash_metrics,
                                      grain_metrics, make_gif, mask_matrix, median_center, raw_signal,
                                      render_flash_frame, tile_mean)
-from optical_layers import add_optical_noise, halo_light
+from optical_layers import add_optical_noise
 from plot_render_components import display_values, prepare_render
 from render_recorded_bank import HERE, PROFILE
 
@@ -124,7 +124,7 @@ def main():
 
     def signal(modulation):
         activity_image = (modulation @ state['maps']).reshape(tissue.shape)
-        halo = halo_light(activity_image)
+        halo = state['spread_light'](activity_image)
         return activity_image + halo, halo
 
     def project(image, rois=None):
