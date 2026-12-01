@@ -1,0 +1,20 @@
+{
+  "seed": 44,
+  "gain_adu": 62.4455929614027,
+  "background_offset_adu": 10098.91552784135,
+  "axial_sigma_um": 0.7,
+  "z_cutoff_sigma": 6,
+  "settings": {
+    "peak": 0.865,
+    "width": 0.2,
+    "core_fill": 0.45,
+    "blur_px": 0.6,
+    "angular_sd": 0.26,
+    "gain_field_sd": 0.28,
+    "gain_jitter_sd": 0.19,
+    "core_power": 4,
+    "angular_modes": 1,
+    "spatial_blur": false,
+    "grow_somas": false
+  }
+}

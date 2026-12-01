@@ -1,16 +1,13 @@
-"""Contact geometry and repeatable reslicing for the experimental mask generator."""
+"""Contact geometry and repeatable reslicing for the volume generator."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
 import numpy as np
 
-from volume_generator.tiling import render_tiled
-from volume_generator.growth_photometry import GrowthOptics, render_growth
 from volume_generator.soma_growth import (
-    GrowthConfig, Masks, Somata, grow, grow_to_shared_boundaries, load_growth, rasterize, save_growth,
+    GrowthConfig, Somata, fill_shared_boundaries, grow, grow_to_shared_boundaries, load_growth, rasterize, save_growth,
 )
-from volume_generator.soma_id_matching import fit_id_map, remap_ids
 
 
 class SomaGrowthTests(unittest.TestCase):
@@ -84,46 +81,18 @@ class SomaGrowthTests(unittest.TestCase):
         self.assertLess(gap, .02)
         self.assertLessEqual(rasterize(filled, [5., 6., 7.], (.3, .3)).occupancy().max(), 1)
 
-    def test_fluorescence_beyond_mask_and_common_depths(self):
+    def test_custom_wall_limits_growth_at_all_stages(self):
         catalog = self.catalog([[6., 6., 6.]])
-        growth = grow(catalog, (12., 12., 12.), deform=True, config=GrowthConfig(steps=3))
-        depths = np.array([2., 4., 6., 8., 10.])
-        fine, masks = render_growth(growth, depths)
-        coarse, _ = render_growth(growth, depths[::2])
-        np.testing.assert_array_equal(coarse, fine[::2])
-        self.assertFalse(masks.occupancy()[-1].any())
-        self.assertGreater(fine[-1].max(), 120.)
+        center = catalog.centers_zyx_um
 
-    def test_tiled_fluorescence_matches_a_whole_field(self):
-        catalog = self.catalog([[6., 6., 7.], [6., 6., 12.]])
-        growth = grow(catalog, (12., 12., 20.), deform=True, config=GrowthConfig(steps=3))
-        depths = np.array([4., 6., 8.])
-        pixel = (.5, .5)
-        optics = GrowthOptics(internal_pitch_um=.25)
-        whole, _ = render_growth(growth, depths, pixel, optics=optics)
-        tiled = render_tiled(growth, depths, pixel, optics, tile_size=10)
-        np.testing.assert_allclose(tiled, whole, rtol=0., atol=2e-5)
+        def wall_caps(centers, rays):
+            crossing = rays[..., 2] > 8. - centers[:, None, 2]
+            fractions = np.ones(rays.shape[:2])
+            fractions[crossing] = (8. - centers[:, None, 2])[0, 0] / rays[..., 2][crossing]
+            return fractions
 
-    def test_count_matching_reassigns_touching_regions_without_creating_gaps(self):
-        ids = np.array([11, 12, 21, 22, 23])
-        masks = Masks(ids, (2, 2, 3), np.array([5., 15.]), (.315, .315),
-                      np.array([0, 2, 5, 6, 8, 11]),
-                      np.array([0, 3, 1, 2, 4, 6, 7, 10, 8, 9, 11]))
-        owners = fit_id_map(masks, [1, 2])
-        result = remap_ids(masks, ids, owners)
-        np.testing.assert_array_equal(result.occupancy(), masks.occupancy())
-        planes = result.instance_voxel_index // 6
-        per_voxel = np.repeat(result.cell_id, np.diff(result.instance_offsets))
-        self.assertEqual([len(np.unique(per_voxel[planes == i])) for i in range(2)], [1, 2])
-
-    def test_sparse_cell_removal_preserves_dense_pixels(self):
-        ids = np.array([11, 12, 13])
-        masks = Masks(ids, (1, 2, 3), np.array([5.]), (.315, .315),
-                      np.array([0, 2, 4, 6]), np.array([0, 3, 1, 4, 2, 5]))
-        reference = np.array([[[1, 1, 0], [1, 1, 0]]])
-        dense = reference > 0
-        owners = fit_id_map(masks, [2], reference=reference, dense=dense, reduce_excess=1.)
-        np.testing.assert_array_equal(owners, [11, 12, 0])
-        result = remap_ids(masks, ids, owners)
-        np.testing.assert_array_equal(result.cell_id, [11, 12])
-        np.testing.assert_array_equal(result.occupancy() > 0, dense)
+        plain = fill_shared_boundaries(catalog, (12., 12., 12.), center, np.ones(1))
+        constrained = fill_shared_boundaries(catalog, (12., 12., 12.), center, np.ones(1), wall_caps=wall_caps)
+        self.assertGreater(plain.vertices_zyx_um[-1, ..., 2].max(), 8.)
+        self.assertLessEqual(constrained.vertices_zyx_um[..., 2].max(), 8. + 1e-9)
+        np.testing.assert_array_equal(constrained.centers_zyx_um, plain.centers_zyx_um)

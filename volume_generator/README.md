@@ -1,30 +1,18 @@
 # Синтетические срезы с общими ID сом
 
-Код эксперимента перенесён из `2c7bc88`. Он читает четыре плоскости Figure 5l,m и соответствующие маски Cellpose из одного HDF5. Используйте файл `2026-02-10_10-12-11_fish001_setup0_arena0_HN_preprocessed_data.h5`. [Данные Zenodo](https://doi.org/10.5281/zenodo.19598932)
+Команда воспроизводит цепочку 3D-приложения. Из `3d` (`beee323`) взяты размещение сом вокруг тёмного коридора, ограничение роста стенками и осевое усреднение света. Из `3d-upper-tissue` (`01f0919`) взяты уточнение контактов и коридора, локальная подгонка яркости, ограничение верхней центральной ткани и раскладка рисунков. Для света используются те же функции, что и в Light Lab.
+
+Используйте HDF5 `2026-02-10_10-12-11_fish001_setup0_arena0_HN_preprocessed_data.h5` из открытого набора Figure 5l,m. Генератор читает четыре средних кадра и маски Cellpose. [Данные Zenodo](https://doi.org/10.5281/zenodo.19598932)
 
 Из корня репозитория:
 
 ```bash
 python -m pip install -r volume_generator/requirements.txt
-
-reference=/path/to/2026-02-10_10-12-11_fish001_setup0_arena0_HN_preprocessed_data.h5
-python -m volume_generator.generate_zenodo \
-  --reference "$reference" --seed 42 --fill-contacts --smaller-somata \
-  --split-largest-fraction 0.62 --output outputs/volume/scene
-python -m volume_generator.close_contact_gaps \
-  --source outputs/volume/scene --output outputs/volume/closed
-python -m volume_generator.render_zenodo_count_fit \
-  --source outputs/volume/closed --refine-appearance --output outputs/volume/final
+python -m volume_generator.article \
+  --reference /path/to/2026-02-10_10-12-11_fish001_setup0_arena0_HN_preprocessed_data.h5 \
+  --output outputs/volume/final --workers 2
 ```
 
-В итоговом каталоге сохраняются `image.ome.tif`, `instances.npz`, сравнения с референсом и отчёт. Для срезов на другой сетке используйте ту же сцену и сохранённое соответствие ID:
+Команда сохраняет кадровые OME-TIFF и прилегающие слои разметки на глубинах 15 и 25 мкм, два PDF для приложения и `summary.json` с числом видимых сом. В `slab_z15.npz` и `slab_z25.npz` массив `labels` имеет оси ZYX. Один ID соответствует одной соме во всех слоях. `upper_corner_valid` задаёт область оценки на каждом слое. Боковые участки и полосы смешивания с референсом исключены из разметки. В контрольном прогоне получилось 1 819 сом на глубине 15 мкм и 1 772 на 25 мкм. `displacement_yx_px` хранит применённые смещения поля.
 
-```bash
-python -m volume_generator.reslice --scene outputs/volume/scene/scene.npz \
-  --dense-gap-fill outputs/volume/final/dense_gap_fill.npz \
-  --soma-id-map outputs/volume/final/soma_id_map.npz \
-  --n-planes 7 --z-start-um 5 --z-step-um 5 --pixel-um 0.315 \
-  --output outputs/volume/reslice.npz
-```
-
-Массивы срезов используют оси ZYX. Соме с ID `cell_id[i]` соответствуют индексы между `instance_offsets[i]` и `instance_offsets[i+1]` в `instance_voxel_index`.
+Для повторного рендера с исходной геометрией ветки передайте `--archive /path/to/archived-run`. В архиве нужны `scene/slab.npz`, `scene/corridor.npz` и `z25/slab.npz`. Если сохранилась только начальная объёмная сцена, передайте её `scene.npz` через `--base-scene`. Без этих входов геометрия строится из HDF5 с фиксированным seed.

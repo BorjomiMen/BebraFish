@@ -293,8 +293,12 @@ def grow_to_shared_boundaries(growth, radius_limit, *, clearance_um=.008, subdiv
 
 
 def fill_shared_boundaries(somata, tissue, centers, radius_limit, *,
-                           clearance_um=.008, subdivisions=2, smoothing=0.):
-    """Fill between already placed centers, with one radius limit per soma."""
+                           clearance_um=.008, subdivisions=2, smoothing=0., wall_caps=None):
+    """Fill between placed centers, optionally stopping growth rays at internal walls.
+
+    The wall callback takes the centers and full-length ray vectors in µm.
+    It returns the permitted fraction of each vector.
+    """
     radius_limit = np.asarray(radius_limit, dtype=float)
     if (radius_limit.shape != somata.cell_id.shape or not np.isfinite(radius_limit).all()
             or np.any(radius_limit <= 0) or not np.isfinite(clearance_um) or clearance_um <= 0
@@ -307,6 +311,11 @@ def fill_shared_boundaries(somata, tissue, centers, radius_limit, *,
     pairs = _near_pairs(centers, reach, contact_config)
     caps = _contact_caps(centers, free, transforms, tissue, pairs, reach,
                          clearance_um, np.zeros(len(centers)))
+    if wall_caps is not None:
+        wall = wall_caps(centers, free * radius_limit[:, None, None])
+        if wall.shape != caps.shape or not np.isfinite(wall).all() or np.any((wall <= 0) | (wall > 1)):
+            raise ValueError('Wall limits must lie in (0, 1] for every growth ray')
+        caps = np.minimum(caps, wall * radius_limit[:, None])
     scales = np.array([.35, .65, 1.])
     vertices, volumes = [], []
     if smoothing:
@@ -393,10 +402,3 @@ def load_growth(path) -> Growth:
                         source['axial_ratio'], source['angles_xyz_rad'], source['stiffness'], source['cell_id'])
         return Growth(somata, source['tissue_zyx_um'], source['faces'], source['scale'],
                       source['centers_zyx_um'], source['vertices_zyx_um'], source['volumes_um3'])
-
-
-def save_masks(path, masks: Masks):
-    np.savez_compressed(path, format_version=np.int64(1), cell_id=masks.cell_id,
-                        shape_zyx=masks.shape_zyx, z_positions_um=masks.z_positions_um,
-                        pixel_yx_um=masks.pixel_yx_um, instance_offsets=masks.instance_offsets,
-                        instance_voxel_index=masks.instance_voxel_index)
