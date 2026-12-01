@@ -6,7 +6,7 @@ import numpy as np
 from scipy.ndimage import distance_transform_edt
 from scipy.sparse import csr_matrix
 
-from training.plane20.morphology import sample_angular_coefficients, shell_patch
+from simcalc_zebrafish_pipeline.soma_shell_model import sample_angular_coefficients, shell_patch
 from training.plane20.photometry import cell_amplitudes, effective_blur, smooth_gain_field
 
 

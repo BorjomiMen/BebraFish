@@ -3,7 +3,6 @@ from base64 import b64encode
 from functools import lru_cache
 from io import BytesIO
 import json
-from pathlib import Path
 import zipfile
 
 import numpy as np
@@ -14,9 +13,9 @@ from training.plane20.generate_median import AXES, light_fields, light_strength,
 from training.plane20.soma_growth import light_reaches
 from training.plane20.photometry import (BACKGROUND_BLEND, BACKGROUND_BLEND_PADDING,
                                          blend_reference_background, reference_background_weights)
-from analyze_somas import measure
-from soma_shell_model import normalize_profiles, radial_profiles, shell_patch_radius
-from try_heterogeneous_scene import effective_blur
+from .contours import measure
+from simcalc_zebrafish_pipeline.soma_shell_model import normalize_profiles, radial_profiles, shell_patch_radius
+from training.plane20.photometry import effective_blur
 from .preview import display
 from .spatial_metrics import pixel_correlation
 
@@ -31,6 +30,27 @@ CONTROLS = (
     ('gain_jitter_sd', 'Разброс яркости между сомами', 0., 1.5, .025, .35, 'σ лог-яркости'),
     ('gain_field_sd', 'Общий разброс яркости соседей', 0., 1.5, .025, .55, 'σ лог-яркости'),
 )
+
+
+def load_preset(path):
+    """Read optional photometry overrides for a newly calibrated scene."""
+    settings = json.loads(path.read_text())['settings']
+    if not isinstance(settings, dict):
+        raise ValueError('Expected a settings object in the light preset.')
+    bounds = {key: (lo, hi) for key, _, lo, hi, *_ in CONTROLS}
+    for key, value in settings.items():
+        if key in bounds:
+            low, high = bounds[key]
+            valid = type(value) in (float, int) and low <= value <= high
+        elif key in ('shell_flux', 'gain_length'):
+            valid = type(value) in (float, int) and np.isfinite(value) and value > 0
+        elif key in ('core_power', 'angular_modes'):
+            valid = type(value) is int and value in {'core_power': (4, 8), 'angular_modes': (1, 4)}[key]
+        else:
+            valid = key == 'spatial_blur' and type(value) is bool
+        if not valid:
+            raise ValueError(f'Invalid light preset setting: {key}')
+    return settings
 
 
 def png(image, limits, *, overview=False):

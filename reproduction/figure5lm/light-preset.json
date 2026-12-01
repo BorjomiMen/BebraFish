@@ -1,0 +1,30 @@
+{
+  "seed": "5740029378014370976",
+  "crop": [
+    201,
+    441,
+    192,
+    192
+  ],
+  "settings": {
+    "peak": 0.8652983991600237,
+    "width": 0.29,
+    "core_fill": 0.45,
+    "blur_px": 0,
+    "amplitude": 1.525,
+    "angular_sd": 0.3,
+    "gain_jitter_sd": 0.3,
+    "gain_field_sd": 0.475,
+    "angular_modes": 1,
+    "spatial_blur": false,
+    "core_power": 4,
+    "shell_flux": 25.034703819234377,
+    "gain_length": 51.61818283816908
+  },
+  "noise": true,
+  "scene_seeds": [
+    "5740029378014370976",
+    "12437641933228620512",
+    "5534335731975361956"
+  ]
+}

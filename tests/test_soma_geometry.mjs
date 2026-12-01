@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {measure, validPolygon, contains} from '../annotation_sandbox/geometry.mjs';
+import {measure, validPolygon, contains} from '../calibration_lab/soma_editor/geometry.mjs';
 const close=(a,b,tol=1e-8)=>assert.ok(Math.abs(a-b)<tol,`${a} != ${b}`);
 test('filled rectangle uses area moments, independent of contour direction',()=>{
  const p=[[10,20],[20,20],[20,24],[10,24]];

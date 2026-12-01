@@ -1,7 +1,6 @@
 """Proof of frame coordinates and annotation persistence; no browser required."""
 import hashlib
 from http.server import ThreadingHTTPServer
-import importlib.util
 import json
 from pathlib import Path
 import tempfile
@@ -14,10 +13,7 @@ from urllib.request import Request, urlopen
 import numpy as np
 import tifffile
 
-ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('annotate_somas', ROOT/'tools/annotate_somas.py')
-app = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(app)
+from calibration_lab import annotate_somas as app
 
 
 class AnnotationTests(unittest.TestCase):

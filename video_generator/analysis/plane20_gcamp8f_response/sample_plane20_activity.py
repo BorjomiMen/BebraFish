@@ -12,7 +12,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from calibrate_flash_dynamics import raw_signal, stabilize_background
-from recalibrate_plane20 import DISTANCE_EDGES, spatial_pairs
+from dynamics_metrics import DISTANCE_EDGES, spatial_pairs
 from render_recorded_bank import BANK, HERE, SCENE
 from spatial_amplitude import amplitude, weights
 

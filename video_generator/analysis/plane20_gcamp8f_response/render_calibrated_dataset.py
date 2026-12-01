@@ -2,14 +2,11 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-import hashlib
 import json
 from pathlib import Path
-import shutil
 import tempfile
 
 import numpy as np
-from PIL import Image
 from scipy.ndimage import gaussian_filter, map_coordinates
 from scipy.optimize import minimize
 from scipy.special import expit
@@ -17,12 +14,12 @@ import tifffile
 
 from calibrate_flash_dynamics import (BLOCK, TILE, calibrated_baselines, dark_weights, finish_gif,
                                      flash_metrics, grain_metrics, make_gif, mask_matrix,
-                                     median_center, prepare_flash_replay, raw_signal, read_reference, render_flash_frame,
+                                     median_center, raw_signal, read_reference, render_flash_frame,
                                      save_temporal_median, tile_mean)
 from optical_layers import add_optical_noise, halo_light
-from paper_figures.make_validation_figure import correlation_by_distance, measure as measure_saved_report, plot
-from plot_render_components import display_values, prepare_render, render_layers
-from recalibrate_plane20 import PARAMETERS, spatial_pairs, training_statistics
+from paper_figures.make_validation_figure import correlation_by_distance, plot
+from render_layers import display_values, prepare_render, render_layers
+from dynamics_metrics import PARAMETERS, spatial_pairs, training_statistics
 from sample_plane20_activity import serializable
 
 
@@ -94,58 +91,6 @@ def evaluate(rows, held, centers, edges, low, high):
     return plot_values, report
 
 
-def restore_saved_report(source, saved, output, figures, diagnostic_seconds):
-    config, meta, render = prepare_flash_replay(source, saved)
-    low, high = meta['display_black_adu'], meta['display_white_adu']
-    transpose = meta.get('transpose_for_display', True)
-    indices = config['reference_gif_frames']
-    diagnostic_count = min(3*diagnostic_seconds, len(indices))
-    output.parent.mkdir(parents=True, exist_ok=True)
-    figures.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=output.parent, prefix='.saved-render-') as tmp:
-        stage = Path(tmp)/output.name
-        stage.mkdir()
-        movie = saved/'real_vs_synthetic.gif'
-        layers = stage/'signal_and_background.gif'
-        writer = make_gif(layers, (meta['width'], 4*meta['panel_height']))
-        try:
-            with Image.open(movie) as gif, tifffile.TiffFile(meta['real_source']) as real:
-                if gif.n_frames != len(indices):
-                    raise ValueError('The saved GIF and validation indices have different lengths.')
-                check = sorted(set(range(diagnostic_count)) | {len(indices)//2, len(indices)-1})
-                for number in check:
-                    index = indices[number]
-                    synthetic, soma, background = render(index)
-                    np.testing.assert_allclose(soma+background, synthetic, atol=.002)
-                    expected = np.concatenate([display_values(im, low, high, transpose) for im in
-                                               (real.pages[index].asarray(), synthetic)])
-                    gif.seek(number)
-                    decoded = np.asarray(gif.convert('L'))
-                    error = np.abs(decoded.astype(np.int16)-expected).max()
-                    if error > 1:
-                        raise ValueError(f'The saved and replayed frames differ by {error} display levels.')
-                    if number < diagnostic_count:
-                        parts = [display_values(im, 0, high, transpose) for im in (soma, background)]
-                        writer.stdin.write(np.concatenate([decoded, *parts]).tobytes())
-            finish_gif(writer, layers, diagnostic_count)
-        finally:
-            if writer.poll() is None:
-                writer.kill()
-                writer.wait()
-        save_temporal_median(layers)
-        shutil.copyfile(movie, stage/movie.name)
-        shutil.copyfile(saved/'activity.npz', stage/'activity.npz')
-        with movie.open('rb') as file:
-            config['gif_sha256'] = hashlib.file_digest(file, 'sha256').hexdigest()
-        config['saved_render'] = str(saved.resolve())
-        config['optical_model'] = str(source.resolve())
-        (stage/'validation.json').write_text(json.dumps(config, indent=2, allow_nan=False)+'\n')
-        values, _, _ = measure_saved_report(recalibrated=True, previous=source, current=saved)
-        plot(values, figures/'render_validation', dict(real='Plane 20', old='Earlier synthetic', new='Restored synthetic'))
-        stage.rename(output)
-    print(f'Restored the saved GIF and verified {len(check)} replayed frames.', flush=True)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, required=True)
@@ -153,13 +98,9 @@ def main():
     parser.add_argument('--figures', type=Path, required=True)
     parser.add_argument('--seed', type=int, required=True)
     parser.add_argument('--diagnostic-seconds', type=int, default=15)
-    parser.add_argument('--saved-report', type=Path, help='Verify and restore the saved Plane20 render recipe.')
     args = parser.parse_args()
     if args.output.exists():
         parser.error('Choose a new output directory.')
-    if args.saved_report is not None:
-        restore_saved_report(args.source, args.saved_report, args.output, args.figures, args.diagnostic_seconds)
-        return
     rng = np.random.default_rng(args.seed)
     state = prepare_render(args.source)
     meta = state['meta']

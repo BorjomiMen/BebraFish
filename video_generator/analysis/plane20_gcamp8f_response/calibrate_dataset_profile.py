@@ -42,7 +42,7 @@ def calibrate_profile(reference_dir, bank_path, reference_plane, output, request
     axes = empirical_axes(pixels, offsets, ids, shape[1])
     envelope = gaussian_filter(median, 12)
     background_level = float(np.quantile(envelope, .10))
-    yy, xx = np.rint(centers).astype(int).T
+    yy, xx = np.clip(np.rint(centers).astype(int), 0, np.asarray(shape) - 1).T
     impulses = np.zeros(shape, dtype=np.float32)
     np.add.at(impulses, (yy, xx), 1)
     density = gaussian_filter(impulses, 25)

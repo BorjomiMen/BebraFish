@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {flood,unionMasks} from '../region_sandbox/flood.mjs';
+import {flood,unionMasks} from '../calibration_lab/region_editor/flood.mjs';
 const p=(x,y,threshold,enabled=true)=>({x,y,threshold,enabled});
 test('each point has its own absolute threshold and cannot drift across a gradient',()=>{
  const image=Float32Array.from([1,2,3,4,5,6]);

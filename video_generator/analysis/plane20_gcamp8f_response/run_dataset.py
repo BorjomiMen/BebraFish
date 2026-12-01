@@ -13,18 +13,12 @@ import numpy as np
 import tifffile
 
 from calibrate_dataset_profile import calibrate_profile
+from paths import REPO_ROOT
+from geometry import generate_video_scene
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-SEGMENT_HOME = Path('/raid/kisor/projects/zb/plane20_stardist')
-BUNDLED_MODEL = ROOT / 'segmentation'
 CONVERT = HERE.parent / 'convert_crop_activity'
-PACKAGE = ROOT / 'plane20_synthetic' / 'plane20_synthetic'
-ORIGINAL_PLANE20 = ROOT/'20259815_Soma_GCaMP8f_Convert_Crop'/'original'/'Plane_Aligned_20.tiff'
-ORIGINAL_SCENE = PACKAGE/'smoke_median'/'train'/'scene_00000.npz'
-ORIGINAL_PROFILE = PACKAGE/'profiles'/'plane20.npz'
-ORIGINAL_OPTICAL_MODEL = HERE/'movie_foreground_conservative'
-ORIGINAL_REPORT = HERE/'movie_decoupled_dynamics'
 FILENAME = re.compile(r'Plane(?:_Aligned)?_?(\d+)\.tiff?', re.I)
 
 
@@ -84,7 +78,7 @@ def read_geometry(scene, profile, shape):
                 profile_sha256=hashlib.sha256(profile.read_bytes()).hexdigest())
 
 
-def run_plane(args, reference_plane, reference_tiff, bank, per_plane, output, geometry, saved_report, environment):
+def run_plane(args, reference_plane, reference_tiff, bank, per_plane, output, geometry, environment):
     output.mkdir(parents=True, exist_ok=True)
     seed = args.seed + reference_plane if args.all_planes else args.seed
     print(f'\nRender plane {reference_plane}', flush=True)
@@ -104,12 +98,9 @@ def run_plane(args, reference_plane, reference_tiff, bank, per_plane, output, ge
         print(f'\n3/7 Reuse saved scene with {geometry["cells"]} soma masks', flush=True)
     elif not all(path.is_file() for path in (profile, scene, scene_report)):
         print('\n3/7 Calibrate tissue profile and sample new soma geometry', flush=True)
-        if str(PACKAGE) not in sys.path:
-            sys.path.insert(0, str(PACKAGE))
-        from training.plane20.generate_median import generate_pair
         calibration = calibrate_profile(reference_dir, bank, reference_plane, profile, args.cells,
                                         include_reference_donors=args.all_planes)
-        generated = generate_pair(('scene', 0, seed, output), profile, structured=False)
+        generated = generate_video_scene(('scene', 0, seed, output), profile)
         if generated['cells'] < 100:
             raise ValueError(f'Only {generated["cells"]} soma masks fit in the calibrated support.')
         scene_report.write_text(json.dumps({**calibration, **generated}, indent=2) + '\n')
@@ -129,8 +120,8 @@ def run_plane(args, reference_plane, reference_tiff, bank, per_plane, output, ge
                   HERE/'coordinate_sampled_activity.py', ['--input', resamples, '--output', coordinated], environment)
 
     sample = coordinated / f'activity_seed_{args.activity_seeds[0]}.npz'
-    optical = ORIGINAL_OPTICAL_MODEL if saved_report else output/'optical_model'
-    if saved_report is None and not (optical / 'generation.json').is_file():
+    optical = output/'optical_model'
+    if not (optical / 'generation.json').is_file():
         render_args = ['--output', optical, '--bank', bank, '--scene', scene, '--profile', profile,
                        '--reference-plane', reference_plane, '--reference-tiff', reference_tiff,
                        '--reference-median', reference_dir / 'median.tiff', '--seed', seed,
@@ -141,13 +132,10 @@ def run_plane(args, reference_plane, reference_tiff, bank, per_plane, output, ge
                   HERE / 'render_recorded_bank.py', render_args, environment)
     report, figures = output/'report', output/'paper_figures'
     if not (report/'validation.json').is_file():
-        label = '6–7/7 Restore and verify the saved Plane20 render' if saved_report else (
-            '7/7 Match activity in image units and verify the rendered recording')
-        restore_args = ['--saved-report', saved_report] if saved_report else []
-        run_stage(label, sys.executable,
+        run_stage('7/7 Match activity in image units and verify the rendered recording', sys.executable,
                   HERE/'render_calibrated_dataset.py', ['--source', optical, '--output', report,
-                  '--figures', figures, '--seed', seed, '--diagnostic-seconds', args.diagnostic_seconds,
-                  *restore_args], environment)
+                  '--figures', figures, '--seed', seed, '--diagnostic-seconds', args.diagnostic_seconds],
+                  environment)
     for suffix in ('.pdf', '.png'):
         name = 'activity_comparison'+suffix
         shutil.copyfile(coordinated/name, figures/name)
@@ -155,11 +143,6 @@ def run_plane(args, reference_plane, reference_tiff, bank, per_plane, output, ge
 
 
 def main():
-    bundled = (BUNDLED_MODEL / 'training/plane20/center_inference.py').is_file()
-    default_checkpoint = ROOT / 'analysis/fish7_f_s_plane37_39/models/pilot'
-    if bundled:
-        model_dir = BUNDLED_MODEL / 'model'
-        default_checkpoint = model_dir if (model_dir / 'weights_best.h5').is_file() else None
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input', type=Path, required=True, help='Folder containing the source TIFF planes.')
     parser.add_argument('--output', type=Path, required=True)
@@ -173,17 +156,14 @@ def main():
     parser.add_argument('--profile', type=Path, help='Optical profile for the supplied --scene.')
     parser.add_argument('--geometry-dir', type=Path,
                         help='With --all-planes, use plane_N/scene/scene_00000.npz and plane_N/profile.npz.')
-    parser.add_argument('--refit-render', action='store_true',
-                        help='Fit new render parameters on the archived Plane20 scene.')
     parser.add_argument('--seed', type=int, default=20261125)
     parser.add_argument('--activity-seeds', type=int, nargs='+', default=[27, 63, 105],
                         help='Seeds for activity samples. The first sample is rendered.')
     parser.add_argument('--diagnostic-seconds', type=int, choices=range(1, 61), default=15)
     parser.add_argument('--segment-python', type=Path,
-                        default=Path(sys.executable) if bundled else SEGMENT_HOME / 'env/bin/python')
-    parser.add_argument('--model-code', type=Path, default=BUNDLED_MODEL if bundled else
-                        SEGMENT_HOME / 'median_mix_20261120')
-    parser.add_argument('--checkpoint', type=Path, default=default_checkpoint,
+                        default=Path(sys.executable))
+    parser.add_argument('--model-code', type=Path, default=REPO_ROOT)
+    parser.add_argument('--checkpoint', type=Path, required=True,
                         help='Directory with weights_best.h5 and model_config.json.')
     parser.add_argument('--resume', action='store_true', help='Resume the same run from validated completed stages.')
     args = parser.parse_args()
@@ -201,27 +181,11 @@ def main():
         parser.error('--cells applies only when generating a new scene.')
     if min(args.activity_seeds) < 0 or len(set(args.activity_seeds)) != len(args.activity_seeds):
         parser.error('--activity-seeds must be distinct nonnegative integers.')
-    if args.checkpoint is None:
-        parser.error('To segment new TIFFs, set --checkpoint to a directory with weights_best.h5 and model_config.json.')
     sources = discover(args.input, args.planes)
     if not args.all_planes and args.reference_plane not in sources:
         parser.error('The reference plane must be among the selected source planes.')
     shape = inspect_sources(sources)
     fixed_scene, fixed_profile = args.scene, args.profile
-    original_input = (args.reference_plane == 20 and set(sources) == set(range(15, 25)) and
-                      all(path == (ORIGINAL_PLANE20.parent/f'Plane_Aligned_{plane}.tiff').resolve()
-                          for plane, path in sources.items()))
-    original_geometry = original_input and fixed_scene is None and args.cells is None
-    original_scene = (ORIGINAL_SCENE if ORIGINAL_SCENE.is_file() else
-                      ROOT / 'results' / 'Plane20' / ORIGINAL_SCENE.name)
-    if original_geometry:
-        fixed_scene, fixed_profile = original_scene, ORIGINAL_PROFILE
-    saved_report = None
-    legacy_artifacts = (ORIGINAL_OPTICAL_MODEL / 'generation.json', ORIGINAL_REPORT / 'validation.json',
-                        ORIGINAL_REPORT / 'activity.npz', ORIGINAL_REPORT / 'real_vs_synthetic.gif')
-    if (original_geometry and args.fps is None and not args.refit_render and
-            all(path.is_file() for path in legacy_artifacts)):
-        saved_report = ORIGINAL_REPORT
     geometries = {}
     try:
         if fixed_scene is not None:
@@ -230,8 +194,6 @@ def main():
             for plane in sources:
                 layer = args.geometry_dir / f'plane_{plane}'
                 geometries[plane] = read_geometry(layer / 'scene/scene_00000.npz', layer / 'profile.npz', shape)
-        elif args.all_planes and args.cells is None and sources.get(20) == ORIGINAL_PLANE20.resolve():
-            geometries[20] = read_geometry(original_scene, ORIGINAL_PROFILE, shape)
     except ValueError as exc:
         parser.error(str(exc))
     if not args.segment_python.is_file() or not (args.model_code / 'training/plane20/center_inference.py').is_file():
@@ -250,7 +212,6 @@ def main():
                     shape_tyx=shape, reference_plane=args.reference_plane, all_planes=args.all_planes, fps=args.fps,
                     cells=args.cells, seed=args.seed, diagnostic_seconds=args.diagnostic_seconds,
                     activity_seeds=args.activity_seeds, fixed_geometry=geometries.get(args.reference_plane),
-                    saved_render=str(saved_report) if saved_report is not None else None,
                     segment_python=str(args.segment_python.absolute()), model_code=str(args.model_code.resolve()),
                     checkpoint=str(checkpoint),
                     checkpoint_sha256={name: hashlib.sha256((checkpoint / name).read_bytes()).hexdigest()
@@ -264,7 +225,8 @@ def main():
         stored.setdefault('all_planes', False)
         stored.setdefault('activity_seeds', [27, 63, 105])
         stored.setdefault('fixed_geometry', None)
-        stored.setdefault('saved_render', None)
+        if stored.get('saved_render') is None:
+            stored.pop('saved_render', None)
         if stored != manifest:
             parser.error('The input files or run parameters changed. Choose a new output folder.')
     elif any(output.iterdir()):
@@ -292,7 +254,7 @@ def main():
     for plane in targets:
         plane_output = output / 'planes' / f'plane_{plane}' if args.all_planes else output
         run_plane(args, plane, sources[plane], bank, output / 'per_plane', plane_output,
-                  geometries.get(plane), saved_report, environment)
+                  geometries.get(plane), environment)
 
 
 if __name__ == '__main__':

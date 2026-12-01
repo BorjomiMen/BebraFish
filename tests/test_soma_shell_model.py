@@ -1,13 +1,9 @@
 """Parametric morphology and photometric fits preserve annotated geometry."""
-from pathlib import Path
-import sys
 import unittest
 
 import numpy as np
 
-ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'simcalc_zebrafish_pipeline'))
-from soma_shell_model import sample_morphology,shell_patch,radial_profiles,normalize_profiles,sample_angular_coefficients,angular_log_modulation
+from simcalc_zebrafish_pipeline.soma_shell_model import sample_morphology,shell_patch,radial_profiles,normalize_profiles,sample_angular_coefficients,angular_log_modulation
 
 
 class ShellTests(unittest.TestCase):

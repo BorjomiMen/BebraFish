@@ -7,11 +7,10 @@ from scipy.ndimage import binary_fill_holes, gaussian_filter, gaussian_filter1d,
 from scipy.optimize import least_squares
 from scipy.spatial.distance import pdist, cdist
 
-from .generate import ROOT
 from .photometry import spatial_noise, temporal_noise
-from analyze_somas import measure
-from annotate_regions import compute_mask
-from soma_shell_model import normalize_profiles, radial_profiles, shell_patch
+from calibration_lab.contours import measure
+from calibration_lab.annotate_regions import compute_mask
+from simcalc_zebrafish_pipeline.soma_shell_model import normalize_profiles, radial_profiles, shell_patch
 
 
 def prepare_median(source, target, *, diagnostics=None):
@@ -33,7 +32,7 @@ def prepare_median(source, target, *, diagnostics=None):
     shifts = []
     if len(frames) > 1:
         from scipy.ndimage import shift
-        from inspect_movie import registration_fft, pair_shift, peak_to_sidelobe
+        from .registration import registration_fft, pair_shift, peak_to_sidelobe
         reference = registration_fft(frames[len(frames)//2])
         for i, frame in enumerate(frames):
             moving = registration_fft(frame)

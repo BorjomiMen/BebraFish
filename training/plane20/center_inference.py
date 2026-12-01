@@ -13,7 +13,7 @@ from scipy.spatial import cKDTree
 from .center_model import build_model
 from .center_data import roi_masks, ROI_SIZE, roi_anchor
 from .data import CropSource, normalize
-from .evaluate import instance_metrics
+from .instance_metrics import instance_metrics
 
 
 def load_model(run):
@@ -75,15 +75,15 @@ def summarize(total):
         f1=2*tp/max(2*tp+fp+fn, 1), matched_mean_iou=total['matched_iou_sum']/max(tp, 1))
 
 
-def evaluate(args, restore=None):
+def evaluate(args):
     if args.output.exists():
         raise FileExistsError(args.output)
-    model = load_model(args.run); source = CropSource(args.data, args.split, args.seed, use_precomputed=False, keep_scenes=True)
+    model = load_model(args.run); source = CropSource(args.data, args.split, args.seed, keep_scenes=True)
     totals = {name: dict(tp=0, fp=0, fn=0, matched_iou_sum=0.) for name in ('predicted_centers', 'oracle_centers')}
     center_counts = dict(tp=0, fp=0, fn=0)
     for i in range(args.start_index, args.start_index+args.crops):
         image, scene, origin, _ = source.raw_crop(i)
-        image = normalize(image if restore is None else restore(image))
+        image = normalize(image)
         centers = scene['centers']-origin
         ids = np.flatnonzero(np.all((centers >= 16) & (centers < 112), axis=1)); truth = centers[ids]
         gm = roi_masks(scene, origin, ids, truth)[..., 0]
@@ -113,14 +113,12 @@ def evaluate(args, restore=None):
     return report
 
 
-def image_candidates(model, image, threshold, mask_threshold, restore=None):
+def image_candidates(model, image, threshold, mask_threshold):
     h, w = image.shape;padded = np.pad(image, ((16, 144), (16, 144)), mode='reflect')
     points, scores, origins, masks = [], [], [], []
     for y in range(0, h, 96):
         for x in range(0, w, 96):
             tile = padded[y:y+128, x:x+128]
-            if restore is not None:
-                tile = restore(tile)
             p = patch_prediction(model, normalize(tile), threshold)
             for point, score, origin, probability in zip(p['centers'], p['scores'], p['origins'], p['probabilities']):
                 point = point+[y-16, x-16]
@@ -172,32 +170,18 @@ def write_candidate_preview(args, image, page, points, scores, origins, masks, k
                     checkpoint=str(args.run / 'weights_best.h5'),
                     checkpoint_sha256=hashlib.sha256((args.run / 'weights_best.h5').read_bytes()).hexdigest(),
                     candidate_floor=args.threshold, mask_threshold=args.mask_threshold,
-                    denoiser=str(args.denoiser) if args.denoiser else None, candidates=candidates)
+                    candidates=candidates)
     (args.output / 'candidates.json').write_text(json.dumps(metadata, separators=(',', ':')))
 
 
 def predict(args):
-    denoiser_path = getattr(args, 'denoiser', None)
-    denoiser_sha256 = None
-    if denoiser_path:
-        from .train_denoiser import build_model as build_denoiser, restore_batch
-
-        denoiser_sha256 = hashlib.sha256(denoiser_path.read_bytes()).hexdigest()
-        config = json.loads((Path(args.run) / 'model_config.json').read_text())
-        expected = config.get('denoiser_weights_sha256')
-        if expected and expected != denoiser_sha256:
-            raise ValueError('Denoiser weights differ from detector training configuration')
     model = load_model(args.run)
-    if denoiser_path:
-        denoiser = build_denoiser()
-        denoiser.load_weights(str(denoiser_path))
     args.output.mkdir(parents=True, exist_ok=False)
     with tifffile.TiffFile(args.image) as tif:
         input_page = args.frame if len(tif.pages) > 1 else 0
         image = tif.pages[input_page].asarray()
-    restore = (lambda tile: restore_batch(denoiser, tile[None])[0]) if denoiser_path else None
     points, scores, origins, masks, keep = image_candidates(
-        model, image, args.threshold, args.mask_threshold, restore)
+        model, image, args.threshold, args.mask_threshold)
     h, w = image.shape
     if getattr(args, 'preview_candidates', False):
         write_candidate_preview(args, image, input_page, points, scores, origins, masks, keep)
@@ -222,7 +206,7 @@ def predict(args):
         instances=len(keep), input_page=input_page, input_dtype=image.dtype.name,
         input_sha256=hashlib.sha256(image.astype(image.dtype.newbyteorder('<'), copy=False).tobytes()).hexdigest(),
         checkpoint_sha256=hashlib.sha256((Path(args.run) / 'weights_best.h5').read_bytes()).hexdigest(),
-        denoiser_sha256=denoiser_sha256,
+        denoiser_sha256=None,
         representation='Independent masks; preview has one owner only',
     )
     (args.output/'report.json').write_text(json.dumps(report, default=str, indent=2)+'\n')
@@ -241,7 +225,6 @@ def main():
             q.add_argument('--preview-candidates', action='store_true', default=argparse.SUPPRESS,
                            help='Export a browser preview bundle at the specified candidate threshold')
             q.add_argument('--image', type=Path, required=True);q.add_argument('--frame', type=int, default=500)
-            q.add_argument('--denoiser', type=Path, help='Optional denoiser weights, applied tile by tile before normalization')
     args = p.parse_args()
     if getattr(args, 'preview_candidates', False) and not 0 < args.threshold <= 1:
         p.error('--threshold for candidate export must be in (0, 1]')

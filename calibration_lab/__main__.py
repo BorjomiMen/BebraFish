@@ -18,16 +18,16 @@ import numpy as np
 from PIL import Image
 import tifffile
 
-from training.plane20.fit_median import fit_profile, prepare_median, ROOT
+from training.plane20.fit_median import fit_profile, prepare_median
 from training.plane20.generate_median import generate_pair, relight_pair
-import annotate_somas
-import annotate_regions
+from . import annotate_regions, annotate_somas
 from .preview import PREVIEW_NAMES, comparison_previews
 from .metrics import write_heldout_metrics, write_metrics
-from .light import arrays, open_manifest, open_run
+from .light import arrays, load_preset, open_manifest, open_run
 from .refinement import intersects, prepare_review, refinement_input, train_and_predict
 
 WEB = Path(__file__).resolve().parent
+ROOT = WEB.parent
 METRICS_LOCK = threading.Lock()
 TRAINING_LOCK = threading.Lock()
 METRICS_MTIME = max((WEB/name).stat().st_mtime for name in ('metrics.py', 'spatial_metrics.py'))
@@ -68,7 +68,8 @@ def prepare_job(folder, source, *, source_name=None):
     write_json(folder/'source.json', metadata)
 
 
-def generation(folder, attempt, crops, count, seed, update, *, soma=None, review=None, heldout=(), grow_somas=False):
+def generation(folder, attempt, crops, count, seed, update, *, soma=None, review=None, heldout=(),
+               grow_somas=False, light_preset=None):
     image = tifffile.imread(folder/'reference.tiff')
     profile = attempt/'profile.npz'
     if soma is None:
@@ -106,7 +107,10 @@ def generation(folder, attempt, crops, count, seed, update, *, soma=None, review
         parent = json.loads((baseline/'report.json').read_text())
         if parent.get('manual_light'):
             metadata['manual_light'] = parent['manual_light']
-            report.update(update_profile_light(arrays(profile), profile, parent['manual_light']['settings']))
+            light_preset = parent['manual_light']['settings']
+    if light_preset:
+        metadata.setdefault('manual_light', {'settings': light_preset})
+        report.update(update_profile_light(arrays(profile), profile, light_preset))
 
     def scenes():
         for index in range(count):
@@ -535,7 +539,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError('Используйте не больше 30 кропов суммарно.')
                     self.start_generation(job, folder, count, lambda attempt, update: generation(
                         folder, attempt, crops, count, seed, update, soma=soma, review=review,
-                        heldout=heldout, grow_somas=grow_somas))
+                        heldout=heldout, grow_somas=grow_somas, light_preset=self.server.light_preset))
                     self.respond(dict(started=True), 202)
                     return
             self.send_error(404)
@@ -665,13 +669,19 @@ def main():
     parser.add_argument('--port', type=int, default=8767)
     parser.add_argument('--open', action='store_true')
     parser.add_argument('--light-source', type=Path, help='Local preview manifest at /light')
+    parser.add_argument('--light-preset', type=Path, help='Apply saved light settings when generating scenes')
     parser.add_argument('--segmentation-source', type=Path,
                         help='Local browser preview bundle at /segmentation')
     args = parser.parse_args()
+    try:
+        light_preset = load_preset(args.light_preset) if args.light_preset else None
+    except (ValueError, KeyError, OSError) as exc:
+        parser.error(str(exc))
     with ThreadingHTTPServer(('127.0.0.1', args.port), Handler) as server:
         server.lock = threading.Lock()
         server.jobs = saved_projects()
         server.light_manifest = args.light_source.resolve(strict=True) if args.light_source else None
+        server.light_preset = light_preset
         server.segmentation_source = (args.segmentation_source.resolve(strict=True)
                                       if args.segmentation_source else ROOT/'outputs/segmentation-preview')
         page = '/segmentation' if args.segmentation_source else '/light' if server.light_manifest else ''

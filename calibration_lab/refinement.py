@@ -12,8 +12,9 @@ import numpy as np
 import tifffile
 from skimage.measure import approximate_polygon, find_contours, points_in_poly
 
-from review_somas import read_frame, read_predictions
-from soma_shell_model import normalize_profiles, radial_profiles
+from .contours import measure
+from .predictions import read_frame, read_predictions
+from simcalc_zebrafish_pipeline.soma_shell_model import normalize_profiles, radial_profiles
 
 
 def training_python():
@@ -33,11 +34,6 @@ def train_and_predict(folder, run, session, update):
             subprocess.run(argv, cwd=Path(__file__).resolve().parents[1],
                            stdout=log, stderr=subprocess.STDOUT, check=True)
 
-    update('Проверяем GPU для TensorFlow…')
-    try:
-        command('-c', "import tensorflow as tf; raise SystemExit(0 if tf.config.list_physical_devices('GPU') else 1)")
-    except (OSError, subprocess.CalledProcessError) as error:
-        raise ValueError('TensorFlow не видит доступную GPU или среда обучения не запускается.') from error
     try:
         update('Генерируем обучающие сцены…')
         command('-m', 'training.plane20.generate_median', '--profile', run/'profile.npz',
@@ -167,7 +163,6 @@ def prepare_review(folder, run, predictions):
 
 def refinement_input(doc, initial, image, support):
     """Use checked crops for density and explicit contour decisions for morphology."""
-    from analyze_somas import measure
 
     original_ids = set(initial['original_ids'])
     original = [cell for cell in doc['annotations'] if cell['id'] in original_ids]

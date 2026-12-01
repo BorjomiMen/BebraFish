@@ -16,15 +16,18 @@ import tifffile
 from calibrate_flash_dynamics import (TILE, calibrated_baselines, finish_gif, make_gif, mask_matrix,
                                      raw_signal, read_reference, render_flash_frame, tile_mean)
 from optical_layers import halo_light
-from plot_render_components import display_values, prepare_render
+from render_layers import display_values, prepare_render
 from render_calibrated_dataset import (activity_components, apply_activity_calibration,
                                        background_windows, evaluate)
 from render_recorded_bank import HERE
 
 
 def fingerprint(filename):
+    digest = hashlib.sha256()
     with filename.open('rb') as file:
-        return hashlib.file_digest(file, 'sha256').hexdigest()
+        for chunk in iter(lambda: file.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def table_row(label, metrics, reference):

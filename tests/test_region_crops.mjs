@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {makeGrid,cropAt,regrid,upgradeDocument} from '../region_sandbox/crops.mjs';
+import {makeGrid,cropAt,regrid,upgradeDocument} from '../calibration_lab/region_editor/crops.mjs';
 test('default crop partition covers each pixel once, including partial borders',()=>{
  const crops=makeGrid([386,320]),cover=new Uint8Array(386*320);
  for(const c of crops)for(let y=c.y;y<c.y+c.height;y++)for(let x=c.x;x<c.x+c.width;x++)cover[y*320+x]++;

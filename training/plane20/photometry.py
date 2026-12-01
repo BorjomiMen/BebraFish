@@ -1,8 +1,6 @@
 """Estimate and render brightness-dependent grain for a static image."""
 import numpy as np
-from scipy.ndimage import distance_transform_edt, gaussian_filter
-
-from .generate import correlated_noise
+from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 
 
 BACKGROUND_BLEND = 'multiscale_v1'
@@ -106,3 +104,36 @@ def render_intensity_noise(background, cells, envelope, soma_mask, curve, seed):
     noise = base * base_unit
     noise[soma_mask] += extra * extra_unit[soma_mask]
     return clean + noise
+
+
+def effective_blur(signal,horizontal,vertical,mixture):
+    # array axes = displayed horizontal (native Y), vertical (native X)
+    sharp=gaussian_filter(signal,(horizontal*.5,vertical*.5))
+    broad=gaussian_filter(signal,(horizontal*1.5,vertical*1.5))
+    return sharp*(1-mixture)+broad*mixture
+
+def correlated_noise(shape,seed,sigma=.65,rho=.265):
+    rng=np.random.default_rng(seed)
+    impulse=np.zeros((17,17));impulse[8,8]=1
+    kernel=gaussian_filter(impulse,sigma)
+    energy=float(np.sum(kernel**2))
+    neighbor=float(np.sum(kernel[:-1]*kernel[1:])/energy)
+    fraction=float(np.clip(rho/neighbor,0,1))
+    colored=gaussian_filter(rng.normal(size=shape),sigma)/np.sqrt(energy)
+    white=rng.normal(size=shape)
+    return np.sqrt(1-fraction)*white+np.sqrt(fraction)*colored,fraction
+
+
+def smooth_gain_field(shape,length_px,seed):
+    """Gaussian log-field with approximate covariance exp(-r²/(2*length²))."""
+    rng=np.random.default_rng(seed);padding=int(np.ceil(4*length_px))
+    padded=rng.normal(size=(shape[0]+2*padding,shape[1]+2*padding))
+    field=gaussian_filter(padded,length_px/np.sqrt(2),mode='constant')[padding:padding+shape[0],padding:padding+shape[1]]
+    return (field-field.mean())/max(field.std(),1e-12)
+
+def cell_amplitudes(field,centers,field_sigma,jitter_sigma,seed):
+    rng=np.random.default_rng(seed)
+    log_gain=field_sigma*map_coordinates(field,centers.T,order=1,mode='nearest')+jitter_sigma*rng.normal(size=len(centers))
+    amplitudes=np.exp(log_gain-.5*(field_sigma**2+jitter_sigma**2))
+    # Global normalization only; does not divide away local group brightness.
+    return amplitudes/amplitudes.mean()

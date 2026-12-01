@@ -275,7 +275,7 @@ function showResult(state) {
         links.append(link);
       }
     }
-    if (report.manual_light && report.manual_light.source_run !== report.refinement?.source_run) {
+    if (report.manual_light?.source_run && report.manual_light.source_run !== report.refinement?.source_run) {
       const link = document.createElement('a');
       link.href = base + report.manual_light.source_run + '/dataset.zip';
       link.textContent = 'Датасет до ручной настройки';

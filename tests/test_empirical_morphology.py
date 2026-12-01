@@ -1,13 +1,9 @@
 """Empirical geometry must survive ring/solid choice and arbitrary rotation."""
-from pathlib import Path
-import sys
 import unittest
 
 import numpy as np
 
-ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'simcalc_zebrafish_pipeline'))
-from empirical_morphology import ellipse_patch, build_empirical_scene
+from simcalc_zebrafish_pipeline.empirical_morphology import ellipse_patch, build_empirical_scene
 
 
 class EmpiricalMorphologyTests(unittest.TestCase):

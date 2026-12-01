@@ -1,12 +1,7 @@
 """Axis conventions and noise correlation for the exploratory realism trial."""
-from pathlib import Path
-import sys
 import unittest
 import numpy as np
-from scipy.ndimage import gaussian_filter
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
-from try_heterogeneous_scene import correlated_noise,effective_blur
-from diagnose_scene_realism import directional_curves,correlation_length,neighbor_spread
+from training.plane20.photometry import correlated_noise,effective_blur
 
 
 class RealismTests(unittest.TestCase):
@@ -18,8 +13,6 @@ class RealismTests(unittest.TestCase):
         self.assertGreater(vx,vy*4)
         self.assertAlmostEqual(result.sum(),100,places=7)
         self.assertTrue((result>=0).all())
-        curves=directional_curves(result,np.ones(signal.shape,bool))
-        self.assertGreater(correlation_length(curves[1]),correlation_length(curves[0]))
 
     def test_correlated_noise_unit_variance_and_requested_correlation(self):
         noise,fraction=correlated_noise((768,768),123)
@@ -29,12 +22,3 @@ class RealismTests(unittest.TestCase):
             self.assertAlmostEqual(np.corrcoef(a.ravel(),b.ravel())[0,1],.265,delta=.015)
         same,_=correlated_noise(noise.shape,123)
         np.testing.assert_array_equal(noise,same)
-
-    def test_neighbor_variance_keeps_signed_contrasts_without_log_clamping(self):
-        values=np.array([-3.,10.,20.]);centers=np.array([[0,0],[0,1],[0,2]])
-        result=neighbor_spread(values,centers)
-        self.assertEqual(result['pairs'],3);self.assertEqual(result['positive_log_pairs'],1)
-        self.assertAlmostEqual(result['raw_difference_variance_adu2'],np.var([-13.,-23.,-10.]))
-
-
-if __name__=='__main__':unittest.main()

@@ -4,13 +4,13 @@ import csv
 import json
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 
 import imageio_ffmpeg
 import numpy as np
 import tifffile
 
+from paths import EXAMPLE, PROFILE
 from coordinate_traces import (
     check_coordination, check_groups, coordinate_traces, make_groups, measure_group_target, roll_traces,
 )
@@ -19,17 +19,13 @@ from reference_photometry import fit_brightness, noise_curve, validate_compariso
 from spatial_amplitude import plane20_reference, plot_amplitude, spatial_assignment
 from spatial_baseline import calibrate_baseline, plot_baseline
 HERE = Path(__file__).resolve().parent
-PACKAGE = HERE.parents[1] / 'plane20_synthetic' / 'plane20_synthetic'
-sys.path.insert(0, str(PACKAGE))
-
 from optical_layers import add_optical_noise, halo_light, optical_layers
 from soma_maps import soma_maps
-from training.plane20.dataset import PROFILE
 from training.plane20.photometry import correlated_noise
 
 
 BANK = HERE.parent / 'convert_crop_activity' / 'foreground_conservative' / 'trace_bank.npz'
-SCENE = PACKAGE / 'smoke_median/train/scene_00000.npz'
+SCENE = EXAMPLE / 'scene_00000.npz'
 REFERENCE_TIFF = HERE.parents[1] / '20259815_Soma_GCaMP8f_Convert_Crop/original/Plane_Aligned_20.tiff'
 REFERENCE_MEDIAN = BANK.parents[1] / 'per_plane/plane_20/median.tiff'
 GIF_FPS = 3

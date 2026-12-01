@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 const messages=[];
 globalThis.self={postMessage(data){messages.push(data)}};
-await import('../region_sandbox/fill-worker.js');
+await import('../calibration_lab/region_editor/fill-worker.js');
 test('worker invalidates only changed seed cache and returns current union/highlight',()=>{
  self.onmessage({data:{type:'init',image:Float32Array.from([1,2,9,3,4]).buffer,width:5,height:1}});
  const points=[{id:'a',x:0,y:0,threshold:2,enabled:true},{id:'b',x:4,y:0,threshold:4,enabled:true}];

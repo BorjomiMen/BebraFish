@@ -8,43 +8,20 @@ from pathlib import Path
 import numpy as np
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 from scipy.spatial import cKDTree
-import tifffile
 
-from .generate import ROOT, add_generation_arguments, generate_dataset, profile_arrays
+from .generate import add_generation_arguments, generate_dataset
 from .center_data import ROI_SIZE, ellipse_bounds
 from .photometry import (BACKGROUND_BLEND, blend_reference_background, reference_background_weights,
-                         render_intensity_noise, spatial_noise)
+                         render_intensity_noise, cell_amplitudes,
+                         effective_blur, smooth_gain_field)
 from .soma_growth import GROWTH_LIMIT, grow_somas, light_reaches, radial_reaches
-from compare_packing import relaxed_centers
-from empirical_morphology import build_empirical_scene
-from soma_shell_model import sample_morphology, sample_angular_coefficients, shell_patch
-from try_correlated_cell_gain import cell_amplitudes, smooth_gain_field
-from try_heterogeneous_scene import effective_blur
+from .placement import relaxed_centers
+from simcalc_zebrafish_pipeline.empirical_morphology import build_empirical_scene
+from simcalc_zebrafish_pipeline.soma_shell_model import (
+    sample_angular_coefficients, sample_morphology, shell_patch,
+)
 
 AXES = ('major_axis_px', 'minor_axis_px', 'orientation_deg')
-
-
-def export_median_profile(path):
-    arrays = profile_arrays()
-    pilot = ROOT/'outputs/plane20_median_morphology/manual_median'
-    geom = json.loads((pilot/'inner_peak'/'fit_report.json').read_text())
-    light = json.loads((pilot/'arc_brightness'/'report.json').read_text())
-    patch = json.loads((pilot/'localized_texture'/'report.json').read_text())
-    texture = patch['background_texture_fit']
-    median = tifffile.imread(ROOT/'outputs/plane20_median_resolution/local.tiff')
-    arrays['reference_background'] = np.where(arrays['neuron_support'], 0, median)
-    arrays['median_envelope'] = gaussian_filter(median, 12).astype(np.float32)
-    arrays['median_config'] = np.array(json.dumps(dict(
-        size_scale=geom['size_scale'], aspect_scale=geom['aspect_scale'],
-        count=geom['fitted_cell_count'], density_floor=float(np.percentile(arrays['background'], 2)),
-        width=geom['best']['width'], peak=geom['best']['peak'],
-        amplitude=geom['best']['gain']*light['gain'],
-        subdued_origin=patch['crop_origins_yx'][1], subdued_gain=patch['local_shell_gain_second_crop'],
-        texture_sigma=texture['texture_sigma_px'], texture_band_rms=texture['background_band_rms_adu'],
-        texture_shell_gain=texture['shell_gain'], intensity_noise=spatial_noise(median))))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open('xb') as stream:
-        np.savez_compressed(stream, **arrays)
 
 
 def pack(centers, geom, distance, target, rng, *, spacing=None, roi_size=ROI_SIZE, extent=1.):
@@ -289,11 +266,6 @@ def main():
     parser.add_argument('--fit-mask-roi', action='store_true',
                         help='Require each instance to fit the center-mask training ROI.')
     args = parser.parse_args()
-    if args.export_profile:
-        export_median_profile(args.export_profile)
-        return
-    if args.profile is None or args.output is None:
-        parser.error('--profile and --output are required')
     if min(args.train, args.val, args.test, args.workers) < 1:
         parser.error('Scene counts and workers must be positive')
     generate_dataset(args, partial(generate_pair, grow=args.grow_somas, fit_mask_roi=args.fit_mask_roi), 'Median-style baseline and structured render share full instance targets. Geometry and texture seeds are independent across scenes; each pair belongs to one split.')

@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 import subprocess
 import shutil
-import sys
 import tempfile
 import threading
 import unittest
@@ -16,8 +15,8 @@ import numpy as np
 import tifffile
 
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'tools'))
-import annotate_regions as regions
+from calibration_lab import annotate_regions as regions
+from calibration_lab.annotate_somas import handler_for
 
 
 class RegionSandboxTests(unittest.TestCase):
@@ -26,7 +25,7 @@ class RegionSandboxTests(unittest.TestCase):
         rng=np.random.default_rng(12)
         image=rng.integers(0,10,(21,30)).astype(np.float32)
         points=[dict(id=str(i),number=i+1,x=x,y=y,threshold=t,enabled=en) for i,(x,y,t,en) in enumerate([(0,0,4,True),(15,10,6,True),(29,20,8,False),(3,7,3,True)])]
-        js="""import {flood,unionMasks} from './region_sandbox/flood.mjs';
+        js="""import {flood,unionMasks} from './calibration_lab/region_editor/flood.mjs';
 let input='';for await(const chunk of process.stdin)input+=chunk;
 const d=JSON.parse(input),image=Float32Array.from(d.image);
 const masks=d.points.map(p=>flood(image,d.width,d.height,p,d.connectivity,d.crops?.find(c=>c.id===p.crop_id)).mask);
@@ -51,7 +50,7 @@ process.stdout.write(JSON.stringify([...unionMasks(masks,image.length)]));"""
         image=np.ones((7,7),np.float32);image[1:6,3]=9
         polygon=[[1,1],[5,1],[5,5],[1,5]]
         points=[dict(id='a',number=1,x=1,y=3,threshold=2,enabled=True,polygon=polygon)]
-        js="""import {flood,unionMasks} from './region_sandbox/flood.mjs';
+        js="""import {flood,unionMasks} from './calibration_lab/region_editor/flood.mjs';
 let input='';for await(const c of process.stdin)input+=c;const d=JSON.parse(input);
 process.stdout.write(JSON.stringify([...unionMasks(d.points.map(p=>flood(Float32Array.from(d.image),7,7,p,d.connectivity).mask),49)]));"""
         for connectivity in [4,8]:
@@ -113,7 +112,7 @@ process.stdout.write(JSON.stringify([...unionMasks(d.points.map(p=>flood(Float32
                 self.assertEqual(doc['format'],'region-flood-v3')
                 self.assertTrue(path.name.startswith('regions_'))
                 doc['points']=[dict(id='seed',number=1,x=0,y=0,threshold=105.,enabled=True,polygon=[[0,0],[1,0],[1,1]])];doc['next_number']=2
-                handler=regions.handler_for(meta,path,validator=regions.validate_active,web_dir=web)
+                handler=handler_for(meta,path,validator=regions.validate_active,web_dir=web)
                 server=ThreadingHTTPServer(('127.0.0.1',0),handler)
                 thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
                 try:

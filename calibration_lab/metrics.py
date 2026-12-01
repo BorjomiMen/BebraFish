@@ -10,9 +10,9 @@ import numpy as np
 from scipy.ndimage import binary_erosion, gaussian_filter, label
 import tifffile
 
-from analyze_somas import measure
-from annotate_regions import compute_mask
-from soma_shell_model import normalize_profiles
+from .contours import measure
+from .annotate_regions import compute_mask
+from simcalc_zebrafish_pipeline.soma_shell_model import normalize_profiles
 
 from .spatial_metrics import (PIXEL_LAGS, image_statistics, nearest_curve,
                               shell_statistics, tissue_windows)

@@ -67,16 +67,12 @@ def center_targets(centers, size=128, halo=16, sigma=.7, heatmap=None):
 
 
 class InstanceSource:
-    def __init__(self, directory, split, seed, max_masks=64, jitter=.35, raw_images=False):
-        self.source = CropSource(directory, split, seed, use_precomputed=False, keep_scenes=True)
+    def __init__(self, directory, split, seed, max_masks=64, jitter=.35):
+        self.source = CropSource(directory, split, seed, keep_scenes=True)
         self.seed, self.max_masks, self.jitter = seed, max_masks, jitter
-        self.raw_images = raw_images
 
     def sample(self, index):
-        if self.raw_images:
-            image, scene, origin, _ = self.source.raw_crop(index)
-        else:
-            image, scene, origin = self.source.crop(index)
+        image, scene, origin = self.source.crop(index)
         centers = scene['centers']-origin
         if '_center_heatmap' not in scene:
             ids = np.arange(len(scene['centers']))

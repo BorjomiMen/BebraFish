@@ -3,7 +3,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter, gaussian_filter1d
 from scipy.spatial import cKDTree
 
-from soma_shell_model import normalize_profiles, radial_profiles
+from simcalc_zebrafish_pipeline.soma_shell_model import normalize_profiles, radial_profiles
 
 PIXEL_LAGS = np.array([1, 2, 4, 8])
 

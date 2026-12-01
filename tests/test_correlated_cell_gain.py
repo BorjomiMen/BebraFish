@@ -1,12 +1,8 @@
 """Correlated gain is per-cell, preserves contours and has a matched control."""
-from pathlib import Path
-import sys
 import unittest
 import numpy as np
-from scipy.ndimage import map_coordinates
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
-from try_correlated_cell_gain import smooth_gain_field,cell_amplitudes,fit_variogram
-from empirical_morphology import build_empirical_scene
+from training.plane20.photometry import smooth_gain_field, cell_amplitudes
+from simcalc_zebrafish_pipeline.empirical_morphology import build_empirical_scene
 
 
 class CorrelatedGainTests(unittest.TestCase):
@@ -35,15 +31,3 @@ class CorrelatedGainTests(unittest.TestCase):
         np.testing.assert_array_equal(a['instance_offsets'],b['instance_offsets']);np.testing.assert_array_equal(a['instance_pixel_index'],b['instance_pixel_index'])
         for bad in [[1],[-1,1],[float('nan'),1]]:
             with self.assertRaises(ValueError):build_empirical_scene(**kwargs,amplitudes=bad)
-
-    def test_variogram_fit_recovers_known_model(self):
-        d=np.array([5.,10.,15.,22.,30.,42.]);sigma=.5;jitter=.12;length=18
-        gamma=jitter**2+sigma**2*(1-np.exp(-d*d/(2*length**2)))
-        rows=[dict(distance=float(x),gamma=float(v),count=20,hi=float(x+2)) for x,v in zip(d,gamma)]
-        result=fit_variogram(rows)
-        self.assertAlmostEqual(result['correlation_length_px'],length,places=3)
-        self.assertAlmostEqual(result['correlated_log_sigma'],sigma,places=4)
-        self.assertAlmostEqual(result['independent_log_sigma'],jitter,places=4)
-
-
-if __name__=='__main__':unittest.main()

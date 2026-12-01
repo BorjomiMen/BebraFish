@@ -11,6 +11,11 @@ def sample_morphology(report, count, seed):
     correction. Size/elongation independence is an explicit approximation.
     """
     rng=np.random.default_rng(seed)
+    if 'empirical_axes_px' in report:
+        samples = np.asarray(report['empirical_axes_px'], dtype=float)
+        major, minor, angle = samples[rng.integers(len(samples), size=count)].T.copy()
+        return dict(major_axis_px=major, minor_axis_px=minor, orientation_deg=angle,
+                    diameter_px=np.sqrt(major * minor), aspect_ratio=major / minor)
     normal=next(m for m in report['diameter_fit_comparison'] if m['name']=='normal')
     mu,sd=normal['parameters']
     gamma=next(m for m in report['aspect_ratio_excess_fit_comparison'] if m['name']=='gamma')

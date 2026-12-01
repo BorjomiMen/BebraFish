@@ -7,6 +7,7 @@ import numpy as np
 
 from calibration_lab.light import LightPreview
 from training.plane20.generate_median import render_somas
+from training.plane20.placement import relaxed_centers
 
 
 class LightPreviewTests(unittest.TestCase):
@@ -36,3 +37,15 @@ class LightPreviewTests(unittest.TestCase):
         np.testing.assert_allclose(actual, full[20:28, 22:28], rtol=1e-6, atol=1e-6)
         result = preview.render(dict(crop=list(crop), settings={'width': .5}))
         self.assertNotEqual(result['images'][1], result['images'][2])
+
+
+class PlacementTests(unittest.TestCase):
+    def test_seeded_centers_stay_in_tissue_after_relaxation(self):
+        support = np.zeros((32, 32), dtype=bool)
+        support[4:-4, 4:-4] = True
+        density = support.astype(float)
+        centers = relaxed_centers(support, density, 12, 42, iterations=2)
+        self.assertEqual(centers.shape, (12, 2))
+        y, x = np.rint(centers).astype(int).T
+        self.assertTrue(support[y, x].all())
+        np.testing.assert_array_equal(centers, relaxed_centers(support, density, 12, 42, iterations=2))

@@ -760,6 +760,6 @@
     "seed": 20261127,
     "scale": 1.0
   },
-  "profile": "../../plane20_synthetic/plane20_synthetic/profiles/plane20.npz",
+  "profile": "profile.npz",
   "reference_median": "reference_median.tiff"
 }
