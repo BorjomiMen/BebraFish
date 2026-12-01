@@ -57,7 +57,7 @@ async function loadImage(url) {
 }
 
 function draftKey(project) {
-  return 'bebrafish-draft:' + project;
+  return 'somia-draft:' + project;
 }
 
 function saveDraft() {
@@ -370,7 +370,7 @@ byId('import-review').onsubmit = event => {
 window.addEventListener('message', async event => {
   const frame = byId('refinement').querySelector('iframe');
   if (event.origin !== location.origin || event.source !== frame.contentWindow ||
-      event.data?.type !== 'bebrafish-refit') return;
+      event.data?.type !== 'somia-refit') return;
   showStep('generate');
   saveDraft();
   busy(true);

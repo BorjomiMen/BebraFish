@@ -162,7 +162,7 @@ $('refitReview').onclick=async()=>{
    const response=await fetch('refit',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
    const data=await response.json();
    if(!response.ok)throw Error(data.error);
-   window.parent.postMessage({type:'bebrafish-refit'},location.origin);
+   window.parent.postMessage({type:'somia-refit'},location.origin);
  }catch(e){error(e.message)}finally{button.disabled=false}
 };
 async function init(){try{

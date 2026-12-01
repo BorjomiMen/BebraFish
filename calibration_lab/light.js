@@ -2,7 +2,7 @@ const byId = id => document.getElementById(id);
 const endpoint = location.pathname + '/data';
 const controls = new Map();
 const colors = ['#77dded', '#cabffa', '#ffb38a'];
-const storageKey = 'bebrafish-light:' + location.pathname;
+const storageKey = 'somia-light:' + location.pathname;
 let scene, crop, pending = false, revision = 0, timer;
 
 async function request(body) {

@@ -18,7 +18,7 @@ from simcalc_zebrafish_pipeline.soma_shell_model import normalize_profiles, radi
 
 
 def training_python():
-    return os.environ.get('BEBRAFISH_TRAINING_PYTHON', sys.executable)
+    return os.environ.get('SOMIA_TRAINING_PYTHON', sys.executable)
 
 
 def train_and_predict(folder, run, session, update):
